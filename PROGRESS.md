@@ -9,5 +9,5 @@
 - [x] **Étape 7** — Spring AOP : `LoggingAspect` et `SecurityAspect`
 - [x] **Étape 8** — Entraînement (rétropropagation, descente de gradient), `fit()`, `predict()` et démonstration XOR
 - [x] **Étape 9** — Finalisation UML, tests complets et couverture JaCoCo
-- [ ] **Étape 10** — Rédaction et génération du rapport académique PDF (`docs/report/rapport_neural_network.pdf`)
+- [x] **Étape 10** — Rédaction et génération du rapport académique PDF (`docs/report/rapport_neural_network.pdf`)
 

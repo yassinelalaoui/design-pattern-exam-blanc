@@ -2,7 +2,7 @@
 
 Projet universitaire de conception et d'implémentation orientée objet d'un réseau de neurones artificiels (Artificial Neural Network) en **Java 21**, **Maven**, **Spring Boot / Spring AOP** et **JUnit 5**.
 
-> **État du projet :** Étape 1/10 — Analyse et conception initiale terminée.
+> **État du projet :** Projet finalisé — code, tests JUnit 5, couverture JaCoCo, UML PlantUML/PNG/SVG.
 
 ---
 
@@ -68,8 +68,7 @@ src/main/java/com/neuralnetwork/
 
 docs/
 ├── architecture/   # Documentation d'architecture (architecture.md)
-├── uml/            # Diagrammes PlantUML et exports SVG/PNG
-└── report/         # Rapport académique et sources éditables
+└── uml/            # Diagrammes PlantUML et exports SVG/PNG
 ```
 
 ---
@@ -97,6 +96,5 @@ mvn clean verify
 ## 6. Documentation
 
 - [Architecture détaillée](docs/architecture/architecture.md)
-- [Diagramme de classes UML (PlantUML)](docs/uml/class-diagram.puml)
-- [Suivi de progression](PROGRESS.md)
+- [Diagramme de classes UML (PlantUML)](docs/uml/class-diagram.puml) | [SVG](docs/uml/class-diagram.svg) | [PNG](docs/uml/class-diagram.png)
 
