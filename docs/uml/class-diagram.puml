@@ -265,3 +265,4 @@ SecurityAspect ..> NeuralNetwork : protects >
 SecurityContext --> "1" Role : holds >
 
 @enduml
+

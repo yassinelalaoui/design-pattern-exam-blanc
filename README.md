@@ -99,3 +99,4 @@ mvn clean verify
 - [Architecture détaillée](docs/architecture/architecture.md)
 - [Diagramme de classes UML (PlantUML)](docs/uml/class-diagram.puml)
 - [Suivi de progression](PROGRESS.md)
+
