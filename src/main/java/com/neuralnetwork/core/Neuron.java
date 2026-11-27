@@ -1,5 +1,7 @@
 package com.neuralnetwork.core;
 
+import com.neuralnetwork.activation.ActivationFunction;
+import com.neuralnetwork.activation.IdentityActivation;
 import com.neuralnetwork.exceptions.InvalidArchitectureException;
 
 import java.util.ArrayList;
@@ -21,16 +23,28 @@ public class Neuron {
     private double weightedSum;
     private double output;
     private double delta;
+    private ActivationFunction activationFunction;
     private final List<Connection> incomingConnections = new ArrayList<>();
     private final List<Connection> outgoingConnections = new ArrayList<>();
 
     /**
-     * Crée un neurone avec un identifiant et un biais initial.
+     * Crée un neurone avec un identifiant, un biais initial et la fonction d'activation Identité par défaut.
      *
      * @param id   identifiant unique du neurone
      * @param bias biais initial {@code b}
      */
     public Neuron(String id, double bias) {
+        this(id, bias, new IdentityActivation());
+    }
+
+    /**
+     * Crée un neurone avec un identifiant, un biais initial et une stratégie d'activation.
+     *
+     * @param id                 identifiant unique du neurone
+     * @param bias               biais initial {@code b}
+     * @param activationFunction fonction d'activation utilisée par ce neurone
+     */
+    public Neuron(String id, double bias, ActivationFunction activationFunction) {
         if (id == null || id.isBlank()) {
             throw new InvalidArchitectureException("L'identifiant du neurone ne peut pas être vide.");
         }
@@ -39,6 +53,8 @@ public class Neuron {
         }
         this.id = id;
         this.bias = bias;
+        this.activationFunction = Objects.requireNonNull(
+                activationFunction, "La fonction d'activation ne peut pas être null.");
     }
 
     /**
@@ -57,14 +73,28 @@ public class Neuron {
     }
 
     /**
-     * Calcule la sortie du neurone à partir de ses connexions entrantes.
+     * Calcule la sortie du neurone à partir de ses connexions entrantes et de sa fonction d'activation.
      *
-     * @return la valeur de sortie du neurone
+     * @return la valeur de sortie activée {@code Y = f(S)}
      */
     public double computeOutput() {
         double sum = computeWeightedSum();
-        this.output = sum;
+        this.output = activationFunction.activate(sum);
         return this.output;
+    }
+
+    public ActivationFunction getActivationFunction() {
+        return activationFunction;
+    }
+
+    /**
+     * Permet de changer dynamiquement la fonction d'activation du neurone (Pattern Strategy).
+     *
+     * @param activationFunction nouvelle fonction d'activation
+     */
+    public void setActivationFunction(ActivationFunction activationFunction) {
+        this.activationFunction = Objects.requireNonNull(
+                activationFunction, "La fonction d'activation ne peut pas être null.");
     }
 
     /**
