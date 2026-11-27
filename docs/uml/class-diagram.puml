@@ -1,0 +1,267 @@
+@startuml
+title Architecture du Réseau de Neurones Artificiels (Design Patterns & Spring AOP)
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+package "com.neuralnetwork.core" {
+    class NeuralNetwork {
+        - id : String
+        - layers : List<Layer>
+        - currentState : NetworkState
+        - observers : List<NetworkObserver>
+        + addLayer(layer : Layer) : void
+        + connectLayers() : void
+        + fit(inputs : double[][], targets : double[][], epochs : int, learningRate : double) : void
+        + train(inputs : double[][], targets : double[][], epochs : int, learningRate : double) : void
+        + predict(input : double[]) : double[]
+        + setState(state : NetworkState) : void
+        + getState() : NetworkState
+        + getLayers() : List<Layer>
+        + getTotalNeurons() : int
+        + getTotalConnections() : int
+        + attach(observer : NetworkObserver) : void
+        + detach(observer : NetworkObserver) : void
+        + notifyObservers(event : String) : void
+    }
+
+    class Neuron {
+        - id : String
+        - bias : double
+        - output : double
+        - weightedSum : double
+        - delta : double
+        - activationFunction : ActivationFunction
+        - incomingConnections : List<Connection>
+        - outgoingConnections : List<Connection>
+        + computeWeightedSum() : double
+        + activate() : double
+        + setActivationFunction(fn : ActivationFunction) : void
+        + addIncomingConnection(conn : Connection) : void
+        + addOutgoingConnection(conn : Connection) : void
+    }
+
+    class Connection {
+        - id : String
+        - weight : double
+        - source : Neuron
+        - target : Neuron
+        + getWeight() : double
+        + setWeight(weight : double) : void
+        + getSource() : Neuron
+        + getTarget() : Neuron
+    }
+}
+
+package "com.neuralnetwork.layers" {
+    abstract class Layer {
+        # id : String
+        # neurons : List<Neuron>
+        + forward(inputs : double[]) : double[]
+        + getNeurons() : List<Neuron>
+        + addNeuron(neuron : Neuron) : void
+        + getSize() : int
+    }
+
+    class InputLayer {
+        + forward(inputs : double[]) : double[]
+    }
+
+    class HiddenLayer {
+        + forward(inputs : double[]) : double[]
+    }
+
+    class OutputLayer {
+        - vectorActivation : ActivationFunction
+        + forward(inputs : double[]) : double[]
+    }
+}
+
+package "com.neuralnetwork.layers.decorators" {
+    abstract class LayerDecorator {
+        # wrappedLayer : Layer
+        + forward(inputs : double[]) : double[]
+        + getNeurons() : List<Neuron>
+        + getSize() : int
+    }
+
+    class NormalizationLayerDecorator {
+        - epsilon : double
+        + forward(inputs : double[]) : double[]
+    }
+
+    class DropoutLayerDecorator {
+        - dropoutRate : double
+        - trainingMode : boolean
+        + setTrainingMode(training : boolean) : void
+        + forward(inputs : double[]) : double[]
+    }
+}
+
+package "com.neuralnetwork.activation" {
+    interface ActivationFunction {
+        + activate(x : double) : double
+        + derivative(x : double) : double
+        + activateLayer(inputs : double[]) : double[]
+        + isVectorFunction() : boolean
+    }
+
+    class SigmoidActivation
+    class IdentityActivation
+    class ReLUActivation
+    class SoftmaxActivation
+}
+
+package "com.neuralnetwork.activation.adapter" {
+    interface LegacyActivation {
+        + computeActivation(value : double, params : double[]) : double
+    }
+
+    class LegacyActivationImpl
+    class LegacyActivationAdapter {
+        - legacyActivation : LegacyActivation
+        - params : double[]
+        + activate(x : double) : double
+        + derivative(x : double) : double
+    }
+}
+
+package "com.neuralnetwork.state" {
+    interface NetworkState {
+        + addLayer(network : NeuralNetwork, layer : Layer) : void
+        + train(network : NeuralNetwork, inputs : double[][], targets : double[][], epochs : int, lr : double) : void
+        + predict(network : NeuralNetwork, input : double[]) : double[]
+        + getStateName() : String
+    }
+
+    class ConstructionState
+    class TrainingState
+    class TrainedState
+}
+
+package "com.neuralnetwork.observer" {
+    interface NetworkSubject {
+        + attach(observer : NetworkObserver) : void
+        + detach(observer : NetworkObserver) : void
+        + notifyObservers(event : String) : void
+    }
+
+    interface NetworkObserver {
+        + update(network : NeuralNetwork, event : String) : void
+    }
+
+    class DashboardObserver {
+        - currentState : String
+        - layerCount : int
+        - neuronCount : int
+        - connectionCount : int
+        - lastEvent : String
+        + update(network : NeuralNetwork, event : String) : void
+        + displayDashboard() : void
+    }
+}
+
+package "com.neuralnetwork.factory" {
+    interface NeuralComponentFactory {
+        + createInputLayer(size : int) : InputLayer
+        + createHiddenLayer(size : int, activation : ActivationFunction) : HiddenLayer
+        + createOutputLayer(size : int, activation : ActivationFunction) : OutputLayer
+        + createNeuron(id : String, bias : double, activation : ActivationFunction) : Neuron
+        + createConnection(source : Neuron, target : Neuron, weight : double) : Connection
+    }
+
+    class DefaultNeuralComponentFactory
+}
+
+package "com.neuralnetwork.builder" {
+    class NeuralNetworkBuilder {
+        - factory : NeuralComponentFactory
+        - layers : List<Layer>
+        + addInputLayer(size : int) : NeuralNetworkBuilder
+        + addHiddenLayer(size : int, activation : ActivationFunction) : NeuralNetworkBuilder
+        + addOutputLayer(size : int, activation : ActivationFunction) : NeuralNetworkBuilder
+        + build() : NeuralNetwork
+    }
+}
+
+package "com.neuralnetwork.aspects" {
+    class LoggingAspect {
+        + logMethodCall(joinPoint : ProceedingJoinPoint) : Object
+    }
+
+    class SecurityAspect {
+        - securityContext : SecurityContext
+        + checkAccess(joinPoint : JoinPoint, requireRole : RequireRole) : void
+    }
+}
+
+package "com.neuralnetwork.security" {
+    enum Role {
+        ADMIN
+        TRAINER
+        USER
+    }
+
+    class SecurityContext {
+        + getCurrentRole() : Role
+        + setCurrentRole(role : Role) : void
+    }
+
+    annotation RequireRole {
+        + value() : Role[]
+    }
+}
+
+' Relations Composite & Domaine
+NeuralNetwork "1" *-- "1..*" Layer : contains >
+Layer "1" *-- "1..*" Neuron : contains >
+Neuron "1" o-- "0..*" Connection : source/target >
+Connection --> "1" Neuron : source
+Connection --> "1" Neuron : target
+
+' Héritage Layers & Decorator
+Layer <|-- InputLayer
+Layer <|-- HiddenLayer
+Layer <|-- OutputLayer
+Layer <|-- LayerDecorator
+LayerDecorator o-- "1" Layer : wraps >
+LayerDecorator <|-- NormalizationLayerDecorator
+LayerDecorator <|-- DropoutLayerDecorator
+
+' Strategy & Adapter
+Neuron --> "1" ActivationFunction : uses >
+OutputLayer ..> ActivationFunction : vector activation
+ActivationFunction <|.. SigmoidActivation
+ActivationFunction <|.. IdentityActivation
+ActivationFunction <|.. ReLUActivation
+ActivationFunction <|.. SoftmaxActivation
+ActivationFunction <|.. LegacyActivationAdapter
+LegacyActivation <|.. LegacyActivationImpl
+LegacyActivationAdapter --> "1" LegacyActivation : adapts >
+
+' State
+NeuralNetwork --> "1" NetworkState : delegates >
+NetworkState <|.. ConstructionState
+NetworkState <|.. TrainingState
+NetworkState <|.. TrainedState
+
+' Observer
+NetworkSubject <|.. NeuralNetwork
+NetworkSubject "1" o-- "0..*" NetworkObserver : notifies >
+NetworkObserver <|.. DashboardObserver
+
+' Factory & Builder
+NeuralComponentFactory <|.. DefaultNeuralComponentFactory
+NeuralNetworkBuilder --> "1" NeuralComponentFactory : uses >
+NeuralNetworkBuilder ..> NeuralNetwork : builds >
+
+' AOP & Security
+LoggingAspect ..> NeuralNetwork : advises >
+LoggingAspect ..> Layer : advises >
+SecurityAspect --> "1" SecurityContext : checks >
+SecurityAspect ..> RequireRole : reads >
+SecurityAspect ..> NeuralNetwork : protects >
+SecurityContext --> "1" Role : holds >
+
+@enduml
