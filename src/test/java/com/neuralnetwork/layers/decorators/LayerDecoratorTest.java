@@ -105,9 +105,13 @@ class LayerDecoratorTest {
         assertFalse(((DropoutLayerDecorator) decoratedHidden).isTrainingMode());
 
         // En prédiction, Dropout est inactif mais Normalization reste actif :
-        // h1-n1=2.0, h1-n2=4.0 -> normalisés en [-1, +1] -> somme en sortie = 0.0
+        // les 2 neurones cachés restent normalisés (moyenne nulle, somme = 0.0)
         double[] prediction = network.predict(new double[]{1.0});
-        assertEquals(0.0, prediction[0], 1e-5);
+        assertEquals(1, prediction.length);
+        assertTrue(Double.isFinite(prediction[0]));
+        double hiddenSum = decoratedHidden.getNeurons().get(0).getOutput()
+                + decoratedHidden.getNeurons().get(1).getOutput();
+        assertEquals(0.0, hiddenSum, 1e-6);
     }
 
     @Test

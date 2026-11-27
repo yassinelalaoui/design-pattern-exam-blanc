@@ -12,6 +12,8 @@ import com.neuralnetwork.security.RequireRole;
 import com.neuralnetwork.security.Role;
 import com.neuralnetwork.state.ConstructionState;
 import com.neuralnetwork.state.NetworkState;
+import com.neuralnetwork.training.BackpropagationTrainer;
+import com.neuralnetwork.training.Trainer;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +36,7 @@ public class NeuralNetwork implements NetworkSubject {
     private final List<Layer> layers = new ArrayList<>();
     private final List<NetworkObserver> observers = new ArrayList<>();
     private NetworkState currentState = new ConstructionState();
+    private Trainer trainer = new BackpropagationTrainer();
     private boolean connected = false;
     private double[][] configuredInputs;
     private double[][] configuredTargets;
@@ -182,30 +185,24 @@ public class NeuralNetwork implements NetworkSubject {
         }
 
         setLayersTrainingMode(true);
-        double mse = 0.0;
         try {
-            for (int epoch = 1; epoch <= epochs; epoch++) {
-                double totalSquaredError = 0.0;
-                for (int sample = 0; sample < inputs.length; sample++) {
-                    double[] predicted = propagateForward(inputs[sample]);
-                    double[] target = targets[sample];
-                    if (predicted.length != target.length) {
-                        throw new InvalidArchitectureException(
-                                "Dimension cible invalide : attendu " + predicted.length + ", reçu " + target.length);
-                    }
-                    for (int j = 0; j < predicted.length; j++) {
-                        double diff = predicted[j] - target[j];
-                        totalSquaredError += diff * diff;
-                    }
-                }
-                mse = totalSquaredError / inputs.length;
-                this.epochsCompleted = epoch;
-                this.lastLoss = mse;
-            }
+            trainer.train(this, inputs, targets, epochs, learningRate);
         } finally {
             setLayersTrainingMode(false);
         }
         notifyObservers("TRAINING_COMPLETED");
+    }
+
+    /**
+     * Met à jour les métriques d'entraînement (appelé par {@link Trainer}).
+     */
+    public void updateTrainingMetrics(int epochsCompleted, double lastLoss) {
+        this.epochsCompleted = epochsCompleted;
+        this.lastLoss = lastLoss;
+    }
+
+    public void setTrainer(Trainer trainer) {
+        this.trainer = Objects.requireNonNull(trainer, "Le trainer ne peut pas être null.");
     }
 
     private void setLayersTrainingMode(boolean trainingMode) {
