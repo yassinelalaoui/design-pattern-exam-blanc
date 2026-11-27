@@ -5,6 +5,10 @@ import com.neuralnetwork.layers.HiddenLayer;
 import com.neuralnetwork.layers.InputLayer;
 import com.neuralnetwork.layers.Layer;
 import com.neuralnetwork.layers.OutputLayer;
+import com.neuralnetwork.observer.NetworkObserver;
+import com.neuralnetwork.observer.NetworkSubject;
+import com.neuralnetwork.state.ConstructionState;
+import com.neuralnetwork.state.NetworkState;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,15 +20,22 @@ import java.util.function.DoubleSupplier;
 /**
  * Représente un réseau de neurones artificiels multicouches.
  * <p>
- * Le réseau est composé d'une {@link InputLayer}, d'une ou plusieurs {@link HiddenLayer}
- * (ou aucune dans un perceptron simple), et d'une {@link OutputLayer}.
+ * Gère la composition des couches ({@link InputLayer}, {@link HiddenLayer}, {@link OutputLayer}),
+ * le cycle de vie via le pattern State ({@link NetworkState}) et la notification
+ * des observateurs ({@link NetworkObserver}).
  * </p>
  */
-public class NeuralNetwork {
+public class NeuralNetwork implements NetworkSubject {
 
     private final String id;
     private final List<Layer> layers = new ArrayList<>();
+    private final List<NetworkObserver> observers = new ArrayList<>();
+    private NetworkState currentState = new ConstructionState();
     private boolean connected = false;
+    private double[][] configuredInputs;
+    private double[][] configuredTargets;
+    private int epochsCompleted = 0;
+    private double lastLoss = 0.0;
 
     public NeuralNetwork() {
         this(UUID.randomUUID().toString());
@@ -38,12 +49,16 @@ public class NeuralNetwork {
     }
 
     /**
-     * Ajoute une couche au réseau en vérifiant strictement l'ordre des couches :
-     * InputLayer -> (HiddenLayer)* -> OutputLayer.
-     *
-     * @param layer couche à ajouter
+     * Ajoute une couche au réseau selon l'état courant.
      */
     public void addLayer(Layer layer) {
+        currentState.addLayer(this, layer);
+    }
+
+    /**
+     * Exécute l'ajout effectif d'une couche (délégué par {@link ConstructionState}).
+     */
+    public void performAddLayer(Layer layer) {
         Objects.requireNonNull(layer, "La couche à ajouter ne peut pas être null.");
         if (layer.getSize() == 0) {
             throw new InvalidArchitectureException("La couche '" + layer.getId() + "' doit contenir au moins un neurone.");
@@ -68,23 +83,27 @@ public class NeuralNetwork {
 
         layers.add(layer);
         connected = false;
+        notifyObservers("LAYER_ADDED:" + layer.getId());
     }
 
     /**
-     * Établit les connexions complètes entre toutes les paires de couches consécutives
-     * avec un poids initial par défaut de 0.5.
+     * Établit les connexions complètes entre couches consécutives avec un poids par défaut de 0.5.
      */
     public void connectLayers() {
         connectLayers(() -> 0.5);
     }
 
     /**
-     * Établit les connexions complètes entre toutes les paires de couches consécutives
-     * en utilisant le fournisseur de poids fourni (poids initiaux dans [0, 1]).
-     *
-     * @param weightSupplier fournisseur de poids initiaux
+     * Établit les connexions complètes entre couches consécutives selon l'état courant.
      */
     public void connectLayers(DoubleSupplier weightSupplier) {
+        currentState.connectLayers(this, weightSupplier);
+    }
+
+    /**
+     * Exécute le câblage effectif des couches (délégué par {@link ConstructionState}).
+     */
+    public void performConnectLayers(DoubleSupplier weightSupplier) {
         Objects.requireNonNull(weightSupplier, "Le fournisseur de poids ne peut pas être null.");
         validateStructure();
         if (connected) {
@@ -95,13 +114,87 @@ public class NeuralNetwork {
             layers.get(i).connectTo(layers.get(i + 1), weightSupplier);
         }
         connected = true;
+        notifyObservers("LAYERS_CONNECTED");
+    }
+
+    /**
+     * Configure les données d'entraînement et lance l'apprentissage en déléguant à {@code train()}.
+     */
+    public void fit(double[][] inputs, double[][] targets, int epochs, double learningRate) {
+        currentState.fit(this, inputs, targets, epochs, learningRate);
+    }
+
+    /**
+     * Entraîne le réseau de neurones sur les données fournies.
+     */
+    public void train(double[][] inputs, double[][] targets, int epochs, double learningRate) {
+        currentState.train(this, inputs, targets, epochs, learningRate);
+    }
+
+    /**
+     * Prédit le vecteur de sortie pour un vecteur d'entrée donné.
+     * Uniquement autorisé lorsque le réseau est dans l'état {@code Trained}.
+     */
+    public double[] predict(double[] input) {
+        return currentState.predict(this, input);
+    }
+
+    /**
+     * Enregistre les données d'entraînement configurées par {@code fit()}.
+     */
+    public void configureTrainingData(double[][] inputs, double[][] targets) {
+        validateTrainingInputs(inputs, targets);
+        this.configuredInputs = inputs;
+        this.configuredTargets = targets;
+        notifyObservers("TRAINING_DATA_CONFIGURED");
+    }
+
+    /**
+     * Vérifie que le réseau est structurellement prêt pour l'entraînement.
+     */
+    public void validateReadyForTraining() {
+        validateStructure();
+        if (!connected) {
+            throw new InvalidArchitectureException("Les couches doivent être connectées avant l'entraînement.");
+        }
+    }
+
+    /**
+     * Exécute la boucle d'entraînement et met à jour les métriques.
+     */
+    public void performTraining(double[][] inputs, double[][] targets, int epochs, double learningRate) {
+        validateTrainingInputs(inputs, targets);
+        if (epochs <= 0) {
+            throw new InvalidArchitectureException("Le nombre d'époques doit être strictement positif.");
+        }
+        if (learningRate <= 0.0 || Double.isNaN(learningRate)) {
+            throw new InvalidArchitectureException("Le taux d'apprentissage doit être strictement positif.");
+        }
+
+        double mse = 0.0;
+        for (int epoch = 1; epoch <= epochs; epoch++) {
+            double totalSquaredError = 0.0;
+            for (int sample = 0; sample < inputs.length; sample++) {
+                double[] predicted = propagateForward(inputs[sample]);
+                double[] target = targets[sample];
+                if (predicted.length != target.length) {
+                    throw new InvalidArchitectureException(
+                            "Dimension cible invalide : attendu " + predicted.length + ", reçu " + target.length);
+                }
+                for (int j = 0; j < predicted.length; j++) {
+                    double diff = predicted[j] - target[j];
+                    totalSquaredError += diff * diff;
+                }
+            }
+            mse = totalSquaredError / inputs.length;
+            this.epochsCompleted = epoch;
+            this.lastLoss = mse;
+        }
+        notifyObservers("TRAINING_COMPLETED");
     }
 
     /**
      * Effectue une propagation avant (forward pass) à travers toutes les couches du réseau.
-     *
-     * @param input vecteur d'entrée
-     * @return vecteur de sortie produit par la couche de sortie
      */
     public double[] propagateForward(double[] input) {
         validateStructure();
@@ -130,6 +223,46 @@ public class NeuralNetwork {
         }
     }
 
+    private void validateTrainingInputs(double[][] inputs, double[][] targets) {
+        if (inputs == null || targets == null || inputs.length == 0 || inputs.length != targets.length) {
+            throw new InvalidArchitectureException(
+                    "Les jeux de données d'entrée et de sortie doivent être non vides et de même taille.");
+        }
+    }
+
+    public void setState(NetworkState newState) {
+        this.currentState = Objects.requireNonNull(newState, "L'état ne peut pas être null.");
+        notifyObservers("STATE_CHANGED:" + newState.getStateName());
+    }
+
+    public NetworkState getState() {
+        return currentState;
+    }
+
+    public String getStateName() {
+        return currentState.getStateName();
+    }
+
+    @Override
+    public void attach(NetworkObserver observer) {
+        Objects.requireNonNull(observer, "L'observateur ne peut pas être null.");
+        if (!observers.contains(observer)) {
+            observers.add(observer);
+        }
+    }
+
+    @Override
+    public void detach(NetworkObserver observer) {
+        observers.remove(observer);
+    }
+
+    @Override
+    public void notifyObservers(String event) {
+        for (NetworkObserver observer : List.copyOf(observers)) {
+            observer.update(this, event);
+        }
+    }
+
     public String getId() {
         return id;
     }
@@ -152,5 +285,20 @@ public class NeuralNetwork {
                 .mapToInt(neuron -> neuron.getOutgoingConnections().size())
                 .sum();
     }
-}
 
+    public int getEpochsCompleted() {
+        return epochsCompleted;
+    }
+
+    public double getLastLoss() {
+        return lastLoss;
+    }
+
+    public double[][] getConfiguredInputs() {
+        return configuredInputs;
+    }
+
+    public double[][] getConfiguredTargets() {
+        return configuredTargets;
+    }
+}
