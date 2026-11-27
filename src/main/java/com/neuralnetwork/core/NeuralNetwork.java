@@ -5,6 +5,7 @@ import com.neuralnetwork.layers.HiddenLayer;
 import com.neuralnetwork.layers.InputLayer;
 import com.neuralnetwork.layers.Layer;
 import com.neuralnetwork.layers.OutputLayer;
+import com.neuralnetwork.layers.decorators.LayerDecorator;
 import com.neuralnetwork.observer.NetworkObserver;
 import com.neuralnetwork.observer.NetworkSubject;
 import com.neuralnetwork.state.ConstructionState;
@@ -64,20 +65,21 @@ public class NeuralNetwork implements NetworkSubject {
             throw new InvalidArchitectureException("La couche '" + layer.getId() + "' doit contenir au moins un neurone.");
         }
 
+        Layer baseLayer = LayerDecorator.unwrap(layer);
         if (layers.isEmpty()) {
-            if (!(layer instanceof InputLayer)) {
+            if (!(baseLayer instanceof InputLayer)) {
                 throw new InvalidArchitectureException("La première couche du réseau doit être une InputLayer.");
             }
         } else {
-            Layer lastLayer = layers.get(layers.size() - 1);
-            if (lastLayer instanceof OutputLayer) {
+            Layer lastBaseLayer = LayerDecorator.unwrap(layers.get(layers.size() - 1));
+            if (lastBaseLayer instanceof OutputLayer) {
                 throw new InvalidArchitectureException("Aucune couche ne peut être ajoutée après la OutputLayer.");
             }
-            if (layer instanceof InputLayer) {
+            if (baseLayer instanceof InputLayer) {
                 throw new InvalidArchitectureException("Le réseau ne peut contenir qu'une seule InputLayer en première position.");
             }
-            if (!(layer instanceof HiddenLayer) && !(layer instanceof OutputLayer)) {
-                throw new InvalidArchitectureException("Type de couche non supporté : " + layer.getClass().getSimpleName());
+            if (!(baseLayer instanceof HiddenLayer) && !(baseLayer instanceof OutputLayer)) {
+                throw new InvalidArchitectureException("Type de couche non supporté : " + baseLayer.getClass().getSimpleName());
             }
         }
 
@@ -171,26 +173,37 @@ public class NeuralNetwork implements NetworkSubject {
             throw new InvalidArchitectureException("Le taux d'apprentissage doit être strictement positif.");
         }
 
+        setLayersTrainingMode(true);
         double mse = 0.0;
-        for (int epoch = 1; epoch <= epochs; epoch++) {
-            double totalSquaredError = 0.0;
-            for (int sample = 0; sample < inputs.length; sample++) {
-                double[] predicted = propagateForward(inputs[sample]);
-                double[] target = targets[sample];
-                if (predicted.length != target.length) {
-                    throw new InvalidArchitectureException(
-                            "Dimension cible invalide : attendu " + predicted.length + ", reçu " + target.length);
+        try {
+            for (int epoch = 1; epoch <= epochs; epoch++) {
+                double totalSquaredError = 0.0;
+                for (int sample = 0; sample < inputs.length; sample++) {
+                    double[] predicted = propagateForward(inputs[sample]);
+                    double[] target = targets[sample];
+                    if (predicted.length != target.length) {
+                        throw new InvalidArchitectureException(
+                                "Dimension cible invalide : attendu " + predicted.length + ", reçu " + target.length);
+                    }
+                    for (int j = 0; j < predicted.length; j++) {
+                        double diff = predicted[j] - target[j];
+                        totalSquaredError += diff * diff;
+                    }
                 }
-                for (int j = 0; j < predicted.length; j++) {
-                    double diff = predicted[j] - target[j];
-                    totalSquaredError += diff * diff;
-                }
+                mse = totalSquaredError / inputs.length;
+                this.epochsCompleted = epoch;
+                this.lastLoss = mse;
             }
-            mse = totalSquaredError / inputs.length;
-            this.epochsCompleted = epoch;
-            this.lastLoss = mse;
+        } finally {
+            setLayersTrainingMode(false);
         }
         notifyObservers("TRAINING_COMPLETED");
+    }
+
+    private void setLayersTrainingMode(boolean trainingMode) {
+        for (Layer layer : layers) {
+            layer.setTrainingMode(trainingMode);
+        }
     }
 
     /**
@@ -215,10 +228,10 @@ public class NeuralNetwork implements NetworkSubject {
         if (layers.size() < 2) {
             throw new InvalidArchitectureException("Le réseau doit contenir au moins une InputLayer et une OutputLayer.");
         }
-        if (!(layers.get(0) instanceof InputLayer)) {
+        if (!(LayerDecorator.unwrap(layers.get(0)) instanceof InputLayer)) {
             throw new InvalidArchitectureException("La première couche doit être une InputLayer.");
         }
-        if (!(layers.get(layers.size() - 1) instanceof OutputLayer)) {
+        if (!(LayerDecorator.unwrap(layers.get(layers.size() - 1)) instanceof OutputLayer)) {
             throw new InvalidArchitectureException("La dernière couche doit être une OutputLayer.");
         }
     }

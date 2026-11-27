@@ -5,7 +5,7 @@
 - [x] **Étape 3** — Fonctions d'activation (`Strategy`) et adaptateur (`LegacyActivationAdapter`)
 - [x] **Étape 4** — `Factory Method`, `Builder` (`NeuralNetworkBuilder`), `Composite` et démonstration 3-5-2 (25 connexions)
 - [x] **Étape 5** — Gestion des états (`State`) et observateurs (`Observer`, `DashboardObserver`)
-- [ ] **Étape 6** — Décorateurs dynamiques de couches (`NormalizationLayerDecorator`, `DropoutLayerDecorator`)
+- [x] **Étape 6** — Décorateurs dynamiques de couches (`NormalizationLayerDecorator`, `DropoutLayerDecorator`)
 - [ ] **Étape 7** — Spring AOP : `LoggingAspect` et `SecurityAspect`
 - [ ] **Étape 8** — Entraînement (rétropropagation, descente de gradient), `fit()`, `predict()` et démonstration XOR
 - [ ] **Étape 9** — Finalisation UML, tests complets et couverture JaCoCo

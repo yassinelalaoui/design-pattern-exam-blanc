@@ -98,5 +98,14 @@ public abstract class Layer {
     public int getSize() {
         return neurons.size();
     }
+
+    /**
+     * Configure le mode entraînement/inférence de la couche (utilisé notamment par les décorateurs).
+     *
+     * @param trainingMode {@code true} pendant l'entraînement, {@code false} en prédiction
+     */
+    public void setTrainingMode(boolean trainingMode) {
+        // Par défaut, aucun comportement spécifique hors décorateurs
+    }
 }
 
