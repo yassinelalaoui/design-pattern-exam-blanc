@@ -80,5 +80,50 @@ class NeuralNetworkDomainTest {
         assertThrows(InvalidArchitectureException.class, () -> network.propagateForward(new double[]{1.0}));
         assertThrows(InvalidArchitectureException.class, () -> network.propagateForward(null));
     }
+
+    @Test
+    void shouldRejectDoubleConnectionBetweenSameLayers() {
+        InputLayer input = new InputLayer("in");
+        input.addNeuron(new Neuron("i1", 0.0));
+
+        OutputLayer output = new OutputLayer("out");
+        output.addNeuron(new Neuron("o1", 0.0));
+
+        NeuralNetwork network = new NeuralNetwork();
+        network.addLayer(input);
+        network.addLayer(output);
+        network.connectLayers(() -> 0.5);
+
+        // Tenter une double connexion doit être rejetée
+        assertThrows(InvalidArchitectureException.class, () -> network.connectLayers(() -> 0.5));
+    }
+
+    @Test
+    void shouldCountConnectionsCorrectlyFor352Architecture() {
+        // Réseau 3-5-2 : 3*5 + 5*2 = 15 + 10 = 25 connexions
+        InputLayer input = new InputLayer("in");
+        for (int i = 0; i < 3; i++) input.addNeuron(new Neuron("i" + i, 0.0));
+
+        HiddenLayer hidden = new HiddenLayer("h1");
+        for (int i = 0; i < 5; i++) hidden.addNeuron(new Neuron("h" + i, 0.0));
+
+        OutputLayer output = new OutputLayer("out");
+        for (int i = 0; i < 2; i++) output.addNeuron(new Neuron("o" + i, 0.0));
+
+        NeuralNetwork network = new NeuralNetwork("net-3-5-2");
+        network.addLayer(input);
+        network.addLayer(hidden);
+        network.addLayer(output);
+        network.connectLayers(() -> 0.5);
+
+        assertEquals(25, network.getTotalConnections());
+        assertEquals(10, network.getTotalNeurons());
+    }
+
+    @Test
+    void shouldRejectInvalidNetworkId() {
+        assertThrows(InvalidArchitectureException.class, () -> new NeuralNetwork(""));
+        assertThrows(InvalidArchitectureException.class, () -> new NeuralNetwork(null));
+    }
 }
 

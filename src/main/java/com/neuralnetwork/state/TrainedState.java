@@ -34,8 +34,10 @@ public class TrainedState implements NetworkState {
 
     @Override
     public void fit(NeuralNetwork network, double[][] inputs, double[][] targets, int epochs, double learningRate) {
+        // fit() configure les données d'entraînement puis déclenche la séquence d'entraînement
+        // directement, sans repasser par le proxy AOP (redondant : fit() est déjà @RequireRole).
         network.configureTrainingData(inputs, targets);
-        network.train(inputs, targets, epochs, learningRate);
+        train(network, inputs, targets, epochs, learningRate);
     }
 
     @Override
