@@ -8,6 +8,8 @@ import com.neuralnetwork.layers.OutputLayer;
 import com.neuralnetwork.layers.decorators.LayerDecorator;
 import com.neuralnetwork.observer.NetworkObserver;
 import com.neuralnetwork.observer.NetworkSubject;
+import com.neuralnetwork.security.RequireRole;
+import com.neuralnetwork.security.Role;
 import com.neuralnetwork.state.ConstructionState;
 import com.neuralnetwork.state.NetworkState;
 
@@ -52,6 +54,7 @@ public class NeuralNetwork implements NetworkSubject {
     /**
      * Ajoute une couche au réseau selon l'état courant.
      */
+    @RequireRole({Role.ADMIN})
     public void addLayer(Layer layer) {
         currentState.addLayer(this, layer);
     }
@@ -91,6 +94,7 @@ public class NeuralNetwork implements NetworkSubject {
     /**
      * Établit les connexions complètes entre couches consécutives avec un poids par défaut de 0.5.
      */
+    @RequireRole({Role.ADMIN})
     public void connectLayers() {
         connectLayers(() -> 0.5);
     }
@@ -98,6 +102,7 @@ public class NeuralNetwork implements NetworkSubject {
     /**
      * Établit les connexions complètes entre couches consécutives selon l'état courant.
      */
+    @RequireRole({Role.ADMIN})
     public void connectLayers(DoubleSupplier weightSupplier) {
         currentState.connectLayers(this, weightSupplier);
     }
@@ -122,6 +127,7 @@ public class NeuralNetwork implements NetworkSubject {
     /**
      * Configure les données d'entraînement et lance l'apprentissage en déléguant à {@code train()}.
      */
+    @RequireRole({Role.ADMIN, Role.TRAINER})
     public void fit(double[][] inputs, double[][] targets, int epochs, double learningRate) {
         currentState.fit(this, inputs, targets, epochs, learningRate);
     }
@@ -129,6 +135,7 @@ public class NeuralNetwork implements NetworkSubject {
     /**
      * Entraîne le réseau de neurones sur les données fournies.
      */
+    @RequireRole({Role.ADMIN, Role.TRAINER})
     public void train(double[][] inputs, double[][] targets, int epochs, double learningRate) {
         currentState.train(this, inputs, targets, epochs, learningRate);
     }
@@ -137,6 +144,7 @@ public class NeuralNetwork implements NetworkSubject {
      * Prédit le vecteur de sortie pour un vecteur d'entrée donné.
      * Uniquement autorisé lorsque le réseau est dans l'état {@code Trained}.
      */
+    @RequireRole({Role.ADMIN, Role.TRAINER, Role.USER})
     public double[] predict(double[] input) {
         return currentState.predict(this, input);
     }
