@@ -1,24 +1,37 @@
 @startuml
-title Architecture du Réseau de Neurones Artificiels (Design Patterns & Spring AOP)
+title Architecture Finale du Réseau de Neurones Artificiels (Java 21, GoF & Spring AOP)
 
 skinparam classAttributeIconSize 0
 skinparam packageStyle rectangle
 skinparam shadowing false
+skinparam linetype ortho
+
+package "com.neuralnetwork" {
+    class NeuralNetworkDemoApplication {
+        + {static} main(args : String[]) : void
+    }
+}
 
 package "com.neuralnetwork.core" {
     class NeuralNetwork {
         - id : String
         - layers : List<Layer>
-        - currentState : NetworkState
         - observers : List<NetworkObserver>
+        - currentState : NetworkState
+        - trainer : Trainer
+        - connected : boolean
+        - epochsCompleted : int
+        - lastLoss : double
         + addLayer(layer : Layer) : void
         + connectLayers() : void
+        + connectLayers(weightSupplier : DoubleSupplier) : void
         + fit(inputs : double[][], targets : double[][], epochs : int, learningRate : double) : void
         + train(inputs : double[][], targets : double[][], epochs : int, learningRate : double) : void
         + predict(input : double[]) : double[]
-        + setState(state : NetworkState) : void
+        + propagateForward(input : double[]) : double[]
+        + setState(newState : NetworkState) : void
         + getState() : NetworkState
-        + getLayers() : List<Layer>
+        + getStateName() : String
         + getTotalNeurons() : int
         + getTotalConnections() : int
         + attach(observer : NetworkObserver) : void
@@ -29,24 +42,24 @@ package "com.neuralnetwork.core" {
     class Neuron {
         - id : String
         - bias : double
-        - output : double
         - weightedSum : double
+        - output : double
         - delta : double
         - activationFunction : ActivationFunction
         - incomingConnections : List<Connection>
         - outgoingConnections : List<Connection>
         + computeWeightedSum() : double
-        + activate() : double
-        + setActivationFunction(fn : ActivationFunction) : void
-        + addIncomingConnection(conn : Connection) : void
-        + addOutgoingConnection(conn : Connection) : void
+        + computeOutput() : double
+        + setActivationFunction(activationFunction : ActivationFunction) : void
+        + addIncomingConnection(connection : Connection) : void
+        + addOutgoingConnection(connection : Connection) : void
     }
 
     class Connection {
         - id : String
-        - weight : double
         - source : Neuron
         - target : Neuron
+        - weight : double
         + getWeight() : double
         + setWeight(weight : double) : void
         + getSource() : Neuron
@@ -56,12 +69,14 @@ package "com.neuralnetwork.core" {
 
 package "com.neuralnetwork.layers" {
     abstract class Layer {
-        # id : String
+        - id : String
         # neurons : List<Neuron>
-        + forward(inputs : double[]) : double[]
-        + getNeurons() : List<Neuron>
+        + {abstract} forward(inputs : double[]) : double[]
         + addNeuron(neuron : Neuron) : void
+        + connectTo(nextLayer : Layer, weightSupplier : DoubleSupplier) : List<Connection>
+        + getNeurons() : List<Neuron>
         + getSize() : int
+        + setTrainingMode(trainingMode : boolean) : void
     }
 
     class InputLayer {
@@ -75,15 +90,21 @@ package "com.neuralnetwork.layers" {
     class OutputLayer {
         - vectorActivation : ActivationFunction
         + forward(inputs : double[]) : double[]
+        + getVectorActivation() : ActivationFunction
+        + setVectorActivation(vectorActivation : ActivationFunction) : void
     }
 }
 
 package "com.neuralnetwork.layers.decorators" {
     abstract class LayerDecorator {
         # wrappedLayer : Layer
-        + forward(inputs : double[]) : double[]
+        + getWrappedLayer() : Layer
+        + {static} unwrap(layer : Layer) : Layer
+        + addNeuron(neuron : Neuron) : void
+        + connectTo(nextLayer : Layer, weightSupplier : DoubleSupplier) : List<Connection>
         + getNeurons() : List<Neuron>
         + getSize() : int
+        + setTrainingMode(trainingMode : boolean) : void
     }
 
     class NormalizationLayerDecorator {
@@ -93,9 +114,10 @@ package "com.neuralnetwork.layers.decorators" {
 
     class DropoutLayerDecorator {
         - dropoutRate : double
+        - random : Random
         - trainingMode : boolean
-        + setTrainingMode(training : boolean) : void
         + forward(inputs : double[]) : double[]
+        + setTrainingMode(trainingMode : boolean) : void
     }
 }
 
@@ -103,8 +125,8 @@ package "com.neuralnetwork.activation" {
     interface ActivationFunction {
         + activate(x : double) : double
         + derivative(x : double) : double
-        + activateLayer(inputs : double[]) : double[]
         + isVectorFunction() : boolean
+        + activateLayer(inputs : double[]) : double[]
     }
 
     class SigmoidActivation
@@ -115,13 +137,13 @@ package "com.neuralnetwork.activation" {
 
 package "com.neuralnetwork.activation.adapter" {
     interface LegacyActivation {
-        + computeActivation(value : double, params : double[]) : double
+        + computeActivation(value : double, parameters : double[]) : double
     }
 
-    class LegacyActivationImpl
+    class LegacyScaledSigmoid
     class LegacyActivationAdapter {
         - legacyActivation : LegacyActivation
-        - params : double[]
+        - parameters : double[]
         + activate(x : double) : double
         + derivative(x : double) : double
     }
@@ -129,10 +151,12 @@ package "com.neuralnetwork.activation.adapter" {
 
 package "com.neuralnetwork.state" {
     interface NetworkState {
+        + getStateName() : String
         + addLayer(network : NeuralNetwork, layer : Layer) : void
+        + connectLayers(network : NeuralNetwork, weightSupplier : DoubleSupplier) : void
+        + fit(network : NeuralNetwork, inputs : double[][], targets : double[][], epochs : int, lr : double) : void
         + train(network : NeuralNetwork, inputs : double[][], targets : double[][], epochs : int, lr : double) : void
         + predict(network : NeuralNetwork, input : double[]) : double[]
-        + getStateName() : String
     }
 
     class ConstructionState
@@ -156,8 +180,10 @@ package "com.neuralnetwork.observer" {
         - layerCount : int
         - neuronCount : int
         - connectionCount : int
-        - lastEvent : String
+        - epochsCompleted : int
+        - lastLoss : double
         + update(network : NeuralNetwork, event : String) : void
+        + formatDashboard() : String
         + displayDashboard() : void
     }
 }
@@ -165,19 +191,25 @@ package "com.neuralnetwork.observer" {
 package "com.neuralnetwork.factory" {
     interface NeuralComponentFactory {
         + createInputLayer(size : int) : InputLayer
-        + createHiddenLayer(size : int, activation : ActivationFunction) : HiddenLayer
-        + createOutputLayer(size : int, activation : ActivationFunction) : OutputLayer
+        + createHiddenLayer(id : String, size : int, activation : ActivationFunction) : HiddenLayer
+        + createOutputLayer(id : String, size : int, activation : ActivationFunction) : OutputLayer
         + createNeuron(id : String, bias : double, activation : ActivationFunction) : Neuron
         + createConnection(source : Neuron, target : Neuron, weight : double) : Connection
     }
 
-    class DefaultNeuralComponentFactory
+    class DefaultNeuralComponentFactory {
+        - random : Random
+        - defaultBias : double
+        + nextInitialWeight() : double
+    }
 }
 
 package "com.neuralnetwork.builder" {
     class NeuralNetworkBuilder {
         - factory : NeuralComponentFactory
         - layers : List<Layer>
+        + withId(networkId : String) : NeuralNetworkBuilder
+        + withWeightSupplier(weightSupplier : DoubleSupplier) : NeuralNetworkBuilder
         + addInputLayer(size : int) : NeuralNetworkBuilder
         + addHiddenLayer(size : int, activation : ActivationFunction) : NeuralNetworkBuilder
         + addOutputLayer(size : int, activation : ActivationFunction) : NeuralNetworkBuilder
@@ -185,14 +217,22 @@ package "com.neuralnetwork.builder" {
     }
 }
 
-package "com.neuralnetwork.aspects" {
-    class LoggingAspect {
-        + logMethodCall(joinPoint : ProceedingJoinPoint) : Object
+package "com.neuralnetwork.training" {
+    interface LossFunction {
+        + computeLoss(predicted : double[], target : double[]) : double
+        + computeOutputGradient(predicted : double[], target : double[]) : double[]
     }
 
-    class SecurityAspect {
-        - securityContext : SecurityContext
-        + checkAccess(joinPoint : JoinPoint, requireRole : RequireRole) : void
+    class MeanSquaredErrorLoss
+    class CrossEntropyLoss
+
+    interface Trainer {
+        + train(network : NeuralNetwork, inputs : double[][], targets : double[][], epochs : int, lr : double) : double
+    }
+
+    class BackpropagationTrainer {
+        - lossFunction : LossFunction
+        + train(network : NeuralNetwork, inputs : double[][], targets : double[][], epochs : int, lr : double) : double
     }
 }
 
@@ -204,8 +244,9 @@ package "com.neuralnetwork.security" {
     }
 
     class SecurityContext {
-        + getCurrentRole() : Role
-        + setCurrentRole(role : Role) : void
+        + {static} setCurrentRole(role : Role) : void
+        + {static} getCurrentRole() : Role
+        + {static} clear() : void
     }
 
     annotation RequireRole {
@@ -213,14 +254,38 @@ package "com.neuralnetwork.security" {
     }
 }
 
-' Relations Composite & Domaine
+package "com.neuralnetwork.aspects" {
+    class LoggingAspect {
+        - recordedLogs : List<String>
+        + logOperation(joinPoint : ProceedingJoinPoint) : Object
+    }
+
+    class SecurityAspect {
+        + checkAccess(joinPoint : JoinPoint, requireRole : RequireRole) : void
+    }
+}
+
+package "com.neuralnetwork.config" {
+    class NeuralNetworkConfig {
+        + neuralComponentFactory() : NeuralComponentFactory
+        + neuralNetwork() : NeuralNetwork
+    }
+}
+
+package "com.neuralnetwork.exceptions" {
+    class InvalidArchitectureException
+    class InvalidNetworkStateException
+    class UnauthorizedAccessException
+}
+
+' Composite & Domaine
 NeuralNetwork "1" *-- "1..*" Layer : contains >
 Layer "1" *-- "1..*" Neuron : contains >
 Neuron "1" o-- "0..*" Connection : source/target >
 Connection --> "1" Neuron : source
 Connection --> "1" Neuron : target
 
-' Héritage Layers & Decorator
+' Héritage Couches & Decorator
 Layer <|-- InputLayer
 Layer <|-- HiddenLayer
 Layer <|-- OutputLayer
@@ -231,13 +296,13 @@ LayerDecorator <|-- DropoutLayerDecorator
 
 ' Strategy & Adapter
 Neuron --> "1" ActivationFunction : uses >
-OutputLayer ..> ActivationFunction : vector activation
+OutputLayer --> "0..1" ActivationFunction : vectorActivation >
 ActivationFunction <|.. SigmoidActivation
 ActivationFunction <|.. IdentityActivation
 ActivationFunction <|.. ReLUActivation
 ActivationFunction <|.. SoftmaxActivation
 ActivationFunction <|.. LegacyActivationAdapter
-LegacyActivation <|.. LegacyActivationImpl
+LegacyActivation <|.. LegacyScaledSigmoid
 LegacyActivationAdapter --> "1" LegacyActivation : adapts >
 
 ' State
@@ -256,13 +321,21 @@ NeuralComponentFactory <|.. DefaultNeuralComponentFactory
 NeuralNetworkBuilder --> "1" NeuralComponentFactory : uses >
 NeuralNetworkBuilder ..> NeuralNetwork : builds >
 
-' AOP & Security
+' Training
+NeuralNetwork --> "1" Trainer : uses >
+Trainer <|.. BackpropagationTrainer
+BackpropagationTrainer --> "1" LossFunction : uses >
+LossFunction <|.. MeanSquaredErrorLoss
+LossFunction <|.. CrossEntropyLoss
+
+' AOP, Security & Config
 LoggingAspect ..> NeuralNetwork : advises >
-LoggingAspect ..> Layer : advises >
-SecurityAspect --> "1" SecurityContext : checks >
 SecurityAspect ..> RequireRole : reads >
-SecurityAspect ..> NeuralNetwork : protects >
-SecurityContext --> "1" Role : holds >
+SecurityAspect ..> SecurityContext : checks >
+SecurityAspect ..> UnauthorizedAccessException : throws >
+SecurityContext --> "0..1" Role : holds >
+NeuralNetworkConfig ..> NeuralNetwork : provides >
+NeuralNetworkConfig ..> NeuralComponentFactory : provides >
+NeuralNetworkDemoApplication ..> NeuralNetworkConfig : boots >
 
 @enduml
-
